@@ -13,16 +13,17 @@
 ## Стек
 
 - **Next.js 15** (App Router) + React 19 + TypeScript
-- **Vercel AI SDK** (`ai`) с моделью `anthropic/claude-sonnet-5` через Vercel AI Gateway
-- **Vision + structured output**: `generateObject` с zod-схемой
+- **Cloudflare Workers AI**, модель `@cf/google/gemma-4-26b-a4b-it` (vision) через привязку `AI`
+- **Структурированный ответ**: JSON-режим + пример в промпте + проверка zod-схемой
 - Хранение истории — `localStorage` на стороне клиента (одно устройство, без БД)
 
 ## Структура
 
 - `app/page.tsx` — весь UI и клиентская логика: загрузка/сжатие фото, вызов API,
-  хранение в localStorage, календарь, суммарный подсчёт за день.
+  хранение в localStorage, экран «сегодня», еда за день, выбранный в календаре.
+- `app/calendar.tsx` — месячный календарь с калориями по дням.
 - `app/api/analyze/route.ts` — серверный маршрут: принимает `{ image, description }`,
-  вызывает Claude vision, возвращает структурированный разбор блюда (zod-схема).
+  вызывает модель Workers AI, возвращает структурированный разбор блюда (zod-схема).
 - `app/globals.css` — стили (тема light/dark через `prefers-color-scheme`).
 - `AGENTS.md` — описание ИИ-агента: роль, вход/выход, промпт.
 
@@ -37,8 +38,10 @@
 
 ## Окружение
 
-- `AI_GATEWAY_API_KEY` — ключ Vercel AI Gateway. На Vercel подставляется
-  автоматически при подключённом AI Gateway. Локально — в `.env.local`.
+- Ключи и `.env` не нужны: доступ к модели даёт привязка `AI` в `wrangler.jsonc`.
+- В `next dev` анализ недоступен (привязки нет, ответ 503). Проверять на preview-версии,
+  она не затрагивает прод: `npx opennextjs-cloudflare build`, затем
+  `OPEN_NEXT_DEPLOY=true npx wrangler versions upload`.
 
 ## Команды
 
@@ -57,10 +60,11 @@ npm run deploy   # сборка и деплой на Cloudflare Workers (OpenNex
   поэтому `npm run deploy` (`scripts/deploy.mjs`) делает два шага: `opennextjs-cloudflare build`,
   затем `wrangler deploy` с `OPEN_NEXT_DEPLOY=true` (отключает делегирование в OpenNext).
   Проверка без публикации: `npm run deploy -- --dry-run`.
-- Ключ задаётся секретом: `npx wrangler secret put AI_GATEWAY_API_KEY`.
 
 ## При доработке
 
-- Меняешь схему ответа модели — правь `analysisSchema` в `route.ts` **и** типы
+- Не включай `response_format: json_schema` с целыми числами: модель пишет `52.0`,
+  и получается 520. Меняешь промпт или модель — прогони один запрос несколько раз.
+- Меняешь схему ответа модели — правь `analysisSchema` и пример в `SYSTEM_PROMPT` в `route.ts` **и** типы
   `Analysis`/`AnalysisItem` в `page.tsx` синхронно.
 - Не логируй изображения и описания в прод-логи (персональные данные о питании).

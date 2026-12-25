@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Calendar from './calendar';
 
 type AnalysisItem = { name: string; portion: string; calories: number };
 
@@ -95,10 +96,87 @@ const confidenceLabel: Record<Analysis['confidence'], string> = {
   high: 'высокая точность',
 };
 
+function MealCard({ meal, onRemove }: { meal: Meal; onRemove: () => void }) {
+  return (
+    <div className="meal">
+      {meal.image && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={meal.image} alt={meal.analysis.dishName} />
+      )}
+      <div className="meal-body">
+        <div className="meal-title">
+          <strong>
+            {meal.analysis.dishName}
+            <span className="badge">
+              {confidenceLabel[meal.analysis.confidence]}
+            </span>
+          </strong>
+          <span className="kcal">
+            {Math.round(meal.analysis.totalCalories)} ккал
+          </span>
+        </div>
+        {meal.description && <div className="desc">«{meal.description}»</div>}
+        <div className="items">
+          {meal.analysis.items
+            .map((it) => `${it.name} — ${it.calories} ккал (${it.portion})`)
+            .join(' · ')}
+          <br />Б {Math.round(meal.analysis.totalProtein)} · Ж{' '}
+          {Math.round(meal.analysis.totalFat)} · У{' '}
+          {Math.round(meal.analysis.totalCarbs)} г
+          {meal.analysis.notes ? ` · ${meal.analysis.notes}` : ''}
+        </div>
+        <div className="row-actions">
+          <button
+            className="btn danger"
+            onClick={onRemove}
+          >
+            Удалить
+          </button>
+          <span className="sub">
+            {new Date(meal.time).toLocaleTimeString('ru-RU', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Суммарные калории и БЖУ за день.
+function DayTotals({ meals }: { meals: Meal[] }) {
+  const sum = (key: 'totalCalories' | 'totalProtein' | 'totalFat' | 'totalCarbs') =>
+    Math.round(meals.reduce((acc, m) => acc + (m.analysis[key] || 0), 0));
+  return (
+    <>
+      <div className="total-banner">
+        <span className="kcal">{sum('totalCalories')}</span>
+        <span className="sub">ккал за день · приёмов пищи: {meals.length}</span>
+      </div>
+      <div className="macros">
+        <span>Белки: {sum('totalProtein')} г</span>
+        <span>Жиры: {sum('totalFat')} г</span>
+        <span>Углеводы: {sum('totalCarbs')} г</span>
+      </div>
+    </>
+  );
+}
+
+function formatDay(day: string): string {
+  return new Date(`${day}T00:00:00`).toLocaleDateString('ru-RU', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+}
+
 export default function Home() {
   const [meals, setMeals] = useState<Meal[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(todayKey());
+  // Пусто до загрузки: страница собирается заранее, и дата сборки не равна сегодняшней.
+  const [today, setToday] = useState('');
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const [image, setImage] = useState<string | null>(null);
   const [description, setDescription] = useState('');
@@ -117,6 +195,18 @@ export default function Home() {
     setLoaded(true);
   }, []);
 
+  // Текущая дата: обновляется, если вкладка осталась открытой после полуночи.
+  useEffect(() => {
+    const update = () => setToday(todayKey());
+    update();
+    const timer = setInterval(update, 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+
   // Сохранение в localStorage.
   useEffect(() => {
     if (!loaded) return;
@@ -129,26 +219,28 @@ export default function Home() {
     }
   }, [meals, loaded]);
 
-  const dayMeals = useMemo(
+  // Записи по дням, внутри дня — по времени.
+  const mealsByDay = useMemo(() => {
+    const byDay: Record<string, Meal[]> = {};
+    for (const m of [...meals].sort((a, b) => a.time.localeCompare(b.time))) {
+      (byDay[dateKeyOf(m.time)] ??= []).push(m);
+    }
+    return byDay;
+  }, [meals]);
+
+  const kcalByDay = useMemo(
     () =>
-      meals
-        .filter((m) => dateKeyOf(m.time) === selectedDate)
-        .sort((a, b) => a.time.localeCompare(b.time)),
-    [meals, selectedDate]
+      Object.fromEntries(
+        Object.entries(mealsByDay).map(([day, list]) => [
+          day,
+          list.reduce((acc, m) => acc + (m.analysis.totalCalories || 0), 0),
+        ])
+      ),
+    [mealsByDay]
   );
 
-  const dayTotals = useMemo(() => {
-    return dayMeals.reduce(
-      (acc, m) => {
-        acc.kcal += m.analysis.totalCalories || 0;
-        acc.protein += m.analysis.totalProtein || 0;
-        acc.fat += m.analysis.totalFat || 0;
-        acc.carbs += m.analysis.totalCarbs || 0;
-        return acc;
-      },
-      { kcal: 0, protein: 0, fat: 0, carbs: 0 }
-    );
-  }, [dayMeals]);
+  const todayMeals = mealsByDay[today] ?? [];
+  const selectedMeals = selectedDate ? (mealsByDay[selectedDate] ?? []) : [];
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -177,16 +269,9 @@ export default function Home() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Ошибка анализа');
 
-      // Время приёма пищи — в рамках выбранной даты (текущее время дня).
-      const now = new Date();
-      const time =
-        selectedDate === todayKey()
-          ? now.toISOString()
-          : new Date(`${selectedDate}T${now.toTimeString().slice(0, 8)}`).toISOString();
-
       const meal: Meal = {
         id: crypto.randomUUID(),
-        time,
+        time: new Date().toISOString(),
         image: image || undefined,
         description: description.trim(),
         analysis: data as Analysis,
@@ -206,11 +291,6 @@ export default function Home() {
     setMeals((prev) => prev.filter((m) => m.id !== id));
   }
 
-  const dateLabel = new Date(`${selectedDate}T00:00:00`).toLocaleDateString(
-    'ru-RU',
-    { weekday: 'long', day: 'numeric', month: 'long' }
-  );
-
   return (
     <div className="container">
       <div className="header">
@@ -220,136 +300,110 @@ export default function Home() {
         </div>
       </div>
 
-      {/* Выбор даты + суммарный итог */}
-      <div className="card">
-        <div className="date-row">
-          <label htmlFor="date">Дата:</label>
-          <input
-            id="date"
-            type="date"
-            value={selectedDate}
-            max={todayKey()}
-            onChange={(e) => setSelectedDate(e.target.value)}
-          />
-          <span className="sub" style={{ textTransform: 'capitalize' }}>
-            {dateLabel}
-          </span>
-        </div>
-        <div className="total-banner">
-          <span className="kcal">{Math.round(dayTotals.kcal)}</span>
-          <span className="sub">ккал за день · приёмов пищи: {dayMeals.length}</span>
-        </div>
-        <div className="macros">
-          <span>Белки: {Math.round(dayTotals.protein)} г</span>
-          <span>Жиры: {Math.round(dayTotals.fat)} г</span>
-          <span>Углеводы: {Math.round(dayTotals.carbs)} г</span>
-        </div>
-      </div>
+      <div className="layout">
+        <main>
+          {/* Сегодня: суммарный итог */}
+          <div className="card">
+            <p className="section-title">Сегодня{today && `, ${formatDay(today)}`}</p>
+            <DayTotals meals={todayMeals} />
+          </div>
 
-      {/* Добавление блюда */}
-      <div className="card">
-        <p className="section-title">Добавить блюдо</p>
-        <div
-          className="uploader"
-          onClick={() => fileRef.current?.click()}
-          role="button"
-        >
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            onChange={(e) => handleFile(e.target.files?.[0])}
-          />
-          {image ? '📷 Фото загружено — нажмите, чтобы заменить' : '📷 Нажмите, чтобы сделать или выбрать фото'}
-        </div>
-
-        {image && (
-          <div className="preview">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={image} alt="Превью блюда" />
-            <button
-              className="btn secondary"
-              onClick={() => {
-                setImage(null);
-                if (fileRef.current) fileRef.current.value = '';
-              }}
+          {/* Добавление блюда */}
+          <div className="card">
+            <p className="section-title">Добавить блюдо</p>
+            <div
+              className="uploader"
+              onClick={() => fileRef.current?.click()}
+              role="button"
             >
-              Убрать фото
-            </button>
-          </div>
-        )}
-
-        <textarea
-          style={{ marginTop: 12 }}
-          placeholder="Описание блюда (необязательно): состав, размер порции, способ приготовления…"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-
-        <div className="row-actions">
-          <button className="btn" onClick={analyze} disabled={busy}>
-            {busy && <span className="spinner" />}
-            {busy ? 'Анализирую…' : 'Посчитать калории'}
-          </button>
-        </div>
-        {error && <div className="error">{error}</div>}
-      </div>
-
-      {/* Список блюд за день */}
-      <div className="card">
-        <p className="section-title">Блюда за день</p>
-        {dayMeals.length === 0 ? (
-          <div className="empty">
-            Пока нет записей за этот день.<br />
-            Сфотографируйте блюдо и нажмите «Посчитать калории».
-          </div>
-        ) : (
-          dayMeals.map((m) => (
-            <div className="meal" key={m.id}>
-              {m.image && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={m.image} alt={m.analysis.dishName} />
-              )}
-              <div className="meal-body">
-                <div className="meal-title">
-                  <strong>
-                    {m.analysis.dishName}
-                    <span className="badge">
-                      {confidenceLabel[m.analysis.confidence]}
-                    </span>
-                  </strong>
-                  <span className="kcal">
-                    {Math.round(m.analysis.totalCalories)} ккал
-                  </span>
-                </div>
-                {m.description && <div className="desc">«{m.description}»</div>}
-                <div className="items">
-                  {m.analysis.items
-                    .map((it) => `${it.name} — ${it.calories} ккал (${it.portion})`)
-                    .join(' · ')}
-                  <br />Б {Math.round(m.analysis.totalProtein)} · Ж{' '}
-                  {Math.round(m.analysis.totalFat)} · У{' '}
-                  {Math.round(m.analysis.totalCarbs)} г
-                  {m.analysis.notes ? ` · ${m.analysis.notes}` : ''}
-                </div>
-                <div className="row-actions">
-                  <button
-                    className="btn danger"
-                    onClick={() => removeMeal(m.id)}
-                  >
-                    Удалить
-                  </button>
-                  <span className="sub">
-                    {new Date(m.time).toLocaleTimeString('ru-RU', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                </div>
-              </div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => handleFile(e.target.files?.[0])}
+              />
+              {image ? '📷 Фото загружено — нажмите, чтобы заменить' : '📷 Нажмите, чтобы сделать или выбрать фото'}
             </div>
-          ))
-        )}
+
+            {image && (
+              <div className="preview">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={image} alt="Превью блюда" />
+                <button
+                  className="btn secondary"
+                  onClick={() => {
+                    setImage(null);
+                    if (fileRef.current) fileRef.current.value = '';
+                  }}
+                >
+                  Убрать фото
+                </button>
+              </div>
+            )}
+
+            <textarea
+              style={{ marginTop: 12 }}
+              placeholder="Описание блюда (необязательно): состав, размер порции, способ приготовления…"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+
+            <div className="row-actions">
+              <button className="btn" onClick={analyze} disabled={busy}>
+                {busy && <span className="spinner" />}
+                {busy ? 'Анализирую…' : 'Посчитать калории'}
+              </button>
+            </div>
+            {error && <div className="error">{error}</div>}
+          </div>
+
+          {/* Блюда за сегодня */}
+          <div className="card">
+            <p className="section-title">Блюда за сегодня</p>
+            {todayMeals.length === 0 ? (
+              <div className="empty">
+                Сегодня пока нет записей.<br />
+                Сфотографируйте блюдо и нажмите «Посчитать калории».
+              </div>
+            ) : (
+              todayMeals.map((m) => (
+                <MealCard key={m.id} meal={m} onRemove={() => removeMeal(m.id)} />
+              ))
+            )}
+          </div>
+        </main>
+
+        {/* Календарь и еда за выбранный день */}
+        <aside className="card">
+          <p className="section-title">Календарь</p>
+          {today && (
+            <Calendar
+              today={today}
+              selected={selectedDate}
+              kcalByDay={kcalByDay}
+              onSelect={setSelectedDate}
+            />
+          )}
+          <div className="cal-details">
+            {selectedDate ? (
+              <>
+                <p className="section-title">{formatDay(selectedDate)}</p>
+                {selectedMeals.length === 0 ? (
+                  <div className="empty">В этот день записей нет.</div>
+                ) : (
+                  <>
+                    <DayTotals meals={selectedMeals} />
+                    {selectedMeals.map((m) => (
+                      <MealCard key={m.id} meal={m} onRemove={() => removeMeal(m.id)} />
+                    ))}
+                  </>
+                )}
+              </>
+            ) : (
+              <div className="empty">Нажмите на день, чтобы увидеть, что вы ели.</div>
+            )}
+          </div>
+        </aside>
       </div>
 
       <div className="sub" style={{ textAlign: 'center', marginTop: 8 }}>

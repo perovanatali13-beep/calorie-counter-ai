@@ -7,8 +7,8 @@
 
 ## Где реализован
 
-`app/api/analyze/route.ts` — серверный маршрут Next.js, использующий Vercel AI SDK
-(`generateObject`) с моделью `anthropic/claude-sonnet-5` (vision) через Vercel AI Gateway.
+`app/api/analyze/route.ts` — серверный маршрут Next.js, использующий
+Cloudflare Workers AI с моделью `@cf/google/gemma-4-26b-a4b-it` (vision) через привязку `AI`.
 
 ## Вход
 
@@ -28,7 +28,7 @@ POST /api/analyze
 ```jsonc
 {
   "dishName": "Овсянка с бананом",
-  "totalCalories": 420,
+  "totalCalories": 430,              // сумма items, считает сервер
   "totalProtein": 12,
   "totalFat": 9,
   "totalCarbs": 68,
@@ -59,8 +59,8 @@ POST /api/analyze
 
 ## Как расширять
 
-- Добавить поля (клетчатка, сахар, натрий) — расширить `analysisSchema` и типы в
+- Добавить поля (клетчатка, сахар, натрий) — расширить `analysisSchema`, пример в `SYSTEM_PROMPT` и типы в
   `app/page.tsx`.
-- Сменить модель — заменить строку модели в `generateObject` (любой vision-модели
-  через AI Gateway, напр. `openai/gpt-...`).
+- Сменить модель — заменить `MODEL` в `route.ts` на другую vision-модель Workers AI
+  (список: `npx wrangler ai models list`).
 - Добавить дневные цели по калориям — считать `dayTotals` против целевого значения.

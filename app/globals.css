@@ -43,7 +43,7 @@ body {
 }
 
 .container {
-  max-width: 720px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 24px 16px 80px;
 }
@@ -77,19 +77,6 @@ body {
   margin-bottom: 16px;
 }
 
-.date-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.date-row label {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-input[type='date'],
 textarea {
   font: inherit;
   color: var(--text);
@@ -97,10 +84,6 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px 12px;
-}
-
-input[type='date'] {
-  color-scheme: light dark;
 }
 
 textarea {
@@ -304,4 +287,115 @@ textarea {
   letter-spacing: 0.04em;
   color: var(--muted);
   margin: 0 0 12px;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.cal-nav,
+.cal-day {
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.cal-nav {
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  border-color: var(--border);
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cal-weekday {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 0;
+}
+
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  padding: 0;
+  font-size: 14px;
+}
+
+.cal-day small {
+  font-size: 11px;
+  line-height: 13px;
+  min-height: 13px;
+  color: var(--accent);
+}
+
+.cal-day.has-meals {
+  background: var(--accent-soft);
+}
+
+.cal-day.today {
+  font-weight: 700;
+  border-color: var(--accent);
+}
+
+.cal-day:hover:not(:disabled),
+.cal-nav:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.cal-day[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.cal-day[aria-pressed='true'] small {
+  color: #fff;
+}
+
+.cal-day:disabled,
+.cal-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.cal-details {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.cal-details .total-banner {
+  margin-bottom: 6px;
+}
+
+.cal-details .macros {
+  margin-bottom: 12px;
 }
