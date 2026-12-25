@@ -38,6 +38,26 @@ function dateKeyOf(iso: string): string {
   return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
 }
 
+// Сохраняет записи. Если место кончилось, убирает фото у самых старых записей
+// (калории и описание остаются). Возвращает сохранённый список или null.
+function saveMeals(meals: Meal[]): Meal[] | null {
+  let current = meals;
+  for (;;) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+      return current;
+    } catch {
+      const oldest = current
+        .filter((m) => m.image)
+        .sort((a, b) => a.time.localeCompare(b.time))[0];
+      if (!oldest) return null;
+      current = current.map((m) =>
+        m.id === oldest.id ? { ...m, image: undefined } : m
+      );
+    }
+  }
+}
+
 // Сжимает изображение до макс. стороны maxSize и возвращает JPEG data URL.
 function resizeImage(file: File, maxSize = 768, quality = 0.8): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -99,7 +119,14 @@ export default function Home() {
 
   // Сохранение в localStorage.
   useEffect(() => {
-    if (loaded) localStorage.setItem(STORAGE_KEY, JSON.stringify(meals));
+    if (!loaded) return;
+    const saved = saveMeals(meals);
+    if (!saved) {
+      setError('Не удалось сохранить записи: хранилище браузера недоступно или заполнено.');
+    } else if (saved !== meals) {
+      setMeals(saved);
+      setError('Память браузера заполнена: фото у самых старых записей удалены, калории сохранены.');
+    }
   }, [meals, loaded]);
 
   const dayMeals = useMemo(
@@ -231,7 +258,6 @@ export default function Home() {
             ref={fileRef}
             type="file"
             accept="image/*"
-            capture="environment"
             onChange={(e) => handleFile(e.target.files?.[0])}
           />
           {image ? '📷 Фото загружено — нажмите, чтобы заменить' : '📷 Нажмите, чтобы сделать или выбрать фото'}

@@ -46,7 +46,18 @@
 npm install      # установка зависимостей
 npm run dev      # локальная разработка (http://localhost:3000)
 npm run build    # прод-сборка
+npm run deploy   # сборка и деплой на Cloudflare Workers (OpenNext)
 ```
+
+## Деплой на Cloudflare
+
+- Адаптер `@opennextjs/cloudflare`, конфиг — `wrangler.jsonc` и `open-next.config.ts`.
+  Воркер `calorie-counter-ai`: https://calorie-counter-ai.calorie-counter-ai.workers.dev
+- На Windows `opennextjs-cloudflare deploy` падает (локальный workerd крашится),
+  поэтому `npm run deploy` (`scripts/deploy.mjs`) делает два шага: `opennextjs-cloudflare build`,
+  затем `wrangler deploy` с `OPEN_NEXT_DEPLOY=true` (отключает делегирование в OpenNext).
+  Проверка без публикации: `npm run deploy -- --dry-run`.
+- Ключ задаётся секретом: `npx wrangler secret put AI_GATEWAY_API_KEY`.
 
 ## При доработке
 

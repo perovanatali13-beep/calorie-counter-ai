@@ -72,7 +72,11 @@ export async function POST(req: Request) {
 
     return Response.json(object);
   } catch (err) {
-    console.error('analyze error', err);
+    // Только тип и код: сама ошибка может содержать фото и описание пользователя.
+    console.error('analyze error', {
+      name: err instanceof Error ? err.name : 'unknown',
+      statusCode: (err as { statusCode?: number } | null)?.statusCode,
+    });
     const message =
       err instanceof Error ? err.message : 'Не удалось проанализировать блюдо.';
     return Response.json({ error: message }, { status: 500 });
