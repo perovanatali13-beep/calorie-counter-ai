@@ -1,0 +1,25 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"main": ".open-next/worker.js",
+	"name": "calorie-counter-ai",
+	"account_id": "66698c568e0605d8f7c3893f7ec3f6d2",
+	"compatibility_date": "2026-10-01",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"ai": {
+		"binding": "AI"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "calorie-counter",
+			"database_id": "60506719-2b81-4d5b-a498-6c794cd5a92e"
+		}
+	],
+	"observability": {
+		"enabled": true
+	}
+}
