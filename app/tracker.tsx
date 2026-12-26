@@ -472,6 +472,13 @@ export default function Tracker({ onSessionLost }: { onSessionLost: () => void }
               onMonthChange={loadMonth}
             />
           )}
+          {/* Только итог: сами блюда — в основном окне */}
+          <div className="cal-summary">
+            <p className="section-title">
+              Итого за {pastDate ? shortDay(pastDate) : 'сегодня'}
+            </p>
+            <DayTotals meals={dayMeals} />
+          </div>
         </aside>
       </div>
 

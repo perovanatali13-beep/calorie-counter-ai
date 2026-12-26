@@ -460,3 +460,9 @@ textarea {
 .btn.destructive {
   background: #dc2626;
 }
+
+.cal-summary {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
