@@ -78,7 +78,6 @@ body {
 }
 
 textarea,
-input[type='date'],
 .auth input {
   font: inherit;
   color: var(--text);
@@ -388,20 +387,6 @@ textarea {
   cursor: default;
 }
 
-.cal-details {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.cal-details .total-banner {
-  margin-bottom: 6px;
-}
-
-.cal-details .macros {
-  margin-bottom: 12px;
-}
-
 .account {
   display: flex;
   align-items: center;
@@ -444,15 +429,34 @@ textarea {
   margin-top: 0;
 }
 
-.date-row {
+.day-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 8px 12px;
+  min-height: 38px;
+}
+
+.day-head h2 {
+  font-size: 20px;
+  margin: 0;
+}
+
+.day-head h2::first-letter {
+  text-transform: uppercase;
+}
+
+.day-head .btn {
+  padding: 8px 12px;
   font-size: 14px;
 }
 
-input[type='date'] {
-  color-scheme: light dark;
+.delete-link {
+  text-align: center;
+  margin-top: 24px;
+}
+
+.btn.destructive {
+  background: #dc2626;
 }

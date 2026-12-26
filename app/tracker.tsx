@@ -178,10 +178,10 @@ export default function Tracker({ onSessionLost }: { onSessionLost: () => void }
   const [meals, setMeals] = useState<Meal[]>([]);
   // Пусто до загрузки: страница собирается заранее, и дата сборки не равна сегодняшней.
   const [today, setToday] = useState('');
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  // День, на который записывается блюдо; null — сегодня.
+  // День в основном окне: его еда показывается и на него записываются блюда.
+  // null — сегодня (само сменится после полуночи).
   const [pastDate, setPastDate] = useState<string | null>(null);
-  const addCardRef = useRef<HTMLDivElement>(null);
+  const dayCardRef = useRef<HTMLDivElement>(null);
 
   const [image, setImage] = useState<string | null>(null);
   const [description, setDescription] = useState('');
@@ -261,8 +261,8 @@ export default function Tracker({ onSessionLost }: { onSessionLost: () => void }
     [mealsByDay]
   );
 
-  const todayMeals = mealsByDay[today] ?? [];
-  const selectedMeals = selectedDate ? (mealsByDay[selectedDate] ?? []) : [];
+  const day = pastDate ?? today;
+  const dayMeals = mealsByDay[day] ?? [];
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -279,8 +279,10 @@ export default function Tracker({ onSessionLost }: { onSessionLost: () => void }
     }
   }
 
-  function chooseAddDate(day: string) {
-    setPastDate(day && day < today ? day : null);
+  function selectDay(next: string) {
+    setPastDate(next < today ? next : null);
+    // На телефоне календарь ниже основного окна — возвращаем к выбранному дню.
+    dayCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   async function analyze() {
@@ -301,11 +303,6 @@ export default function Tracker({ onSessionLost }: { onSessionLost: () => void }
       const thumbnail = image ? await resizeImage(image, THUMBNAIL_SIZE) : undefined;
       await api('/api/meals', 'POST', { ...meal, image: thumbnail });
       setMeals((prev) => [...prev, { ...meal, hasImage: Boolean(thumbnail) }]);
-      if (pastDate) {
-        // Показываем результат в календаре; месяц мог быть ещё не загружен.
-        setSelectedDate(pastDate);
-        loadMonth(pastDate.slice(0, 7));
-      }
       setImage(null);
       setDescription('');
       if (fileRef.current) fileRef.current.value = '';
@@ -375,35 +372,27 @@ export default function Tracker({ onSessionLost }: { onSessionLost: () => void }
       )}
       <div className="layout">
         <main>
-          {/* Сегодня: суммарный итог */}
-          <div className="card">
-            <p className="section-title">Сегодня{today && `, ${formatDay(today)}`}</p>
-            <DayTotals meals={todayMeals} />
+          {/* Выбранный день: суммарный итог */}
+          <div className="card" ref={dayCardRef}>
+            <div className="day-head">
+              <h2>
+                {pastDate ? '' : 'Сегодня, '}
+                {day && formatDay(day)}
+              </h2>
+              {pastDate && (
+                <button className="btn secondary" onClick={() => selectDay(today)}>
+                  К сегодняшнему дню
+                </button>
+              )}
+            </div>
+            <DayTotals meals={dayMeals} />
           </div>
 
           {/* Добавление блюда */}
-          <div className="card" ref={addCardRef}>
-            <p className="section-title">Добавить блюдо</p>
-            <label className="date-row">
-              День
-              <input
-                type="date"
-                value={pastDate ?? today}
-                max={today}
-                disabled={busy}
-                onChange={(e) => chooseAddDate(e.target.value)}
-              />
-              {pastDate && (
-                <button
-                  type="button"
-                  className="btn secondary"
-                  disabled={busy}
-                  onClick={() => setPastDate(null)}
-                >
-                  Вернуть на сегодня
-                </button>
-              )}
-            </label>
+          <div className="card">
+            <p className="section-title">
+              {pastDate ? `Добавить блюдо на ${shortDay(pastDate)}` : 'Добавить блюдо'}
+            </p>
             <div
               className="uploader"
               onClick={() => fileRef.current?.click()}
@@ -453,67 +442,36 @@ export default function Tracker({ onSessionLost }: { onSessionLost: () => void }
             </div>
           </div>
 
-          {/* Блюда за сегодня */}
+          {/* Блюда за выбранный день */}
           <div className="card">
-            <p className="section-title">Блюда за сегодня</p>
-            {todayMeals.length === 0 ? (
+            <p className="section-title">
+              {pastDate ? `Блюда за ${shortDay(pastDate)}` : 'Блюда за сегодня'}
+            </p>
+            {dayMeals.length === 0 ? (
               <div className="empty">
-                Сегодня пока нет записей.<br />
-                Сфотографируйте блюдо и нажмите «Посчитать калории».
+                {pastDate ? 'В этот день записей нет.' : 'Сегодня пока нет записей.'}
+                <br />
+                Добавьте фото или описание и нажмите «Посчитать».
               </div>
             ) : (
-              todayMeals.map((m) => (
+              dayMeals.map((m) => (
                 <MealCard key={m.id} meal={m} onRemove={() => removeMeal(m.id)} />
               ))
             )}
           </div>
         </main>
 
-        {/* Календарь и еда за выбранный день */}
         <aside className="card">
           <p className="section-title">Календарь</p>
           {today && (
             <Calendar
               today={today}
-              selected={selectedDate}
+              selected={day}
               kcalByDay={kcalByDay}
-              onSelect={setSelectedDate}
+              onSelect={selectDay}
               onMonthChange={loadMonth}
             />
           )}
-          <div className="cal-details">
-            {selectedDate ? (
-              <>
-                <p className="section-title">{formatDay(selectedDate)}</p>
-                {selectedMeals.length === 0 ? (
-                  <div className="empty">В этот день записей нет.</div>
-                ) : (
-                  <>
-                    <DayTotals meals={selectedMeals} />
-                    {selectedMeals.map((m) => (
-                      <MealCard key={m.id} meal={m} onRemove={() => removeMeal(m.id)} />
-                    ))}
-                  </>
-                )}
-                {selectedDate < today && (
-                  <div className="row-actions">
-                    <button
-                      className="btn"
-                      disabled={busy}
-                      onClick={() => {
-                        chooseAddDate(selectedDate);
-                        addCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                      }}
-                    >
-                      Добавить в этот день
-                    </button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="empty">Нажмите на день, чтобы увидеть, что вы ели.</div>
-            )}
-          </div>
         </aside>
       </div>
 

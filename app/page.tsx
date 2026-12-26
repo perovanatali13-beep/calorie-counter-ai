@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import AuthForm from './auth-form';
+import DeleteAccount from './delete-account';
 import Tracker from './tracker';
 
 export default function Home() {
   // undefined — ещё не знаем, вошёл ли пользователь.
   const [email, setEmail] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [deleted, setDeleted] = useState(false);
 
   const checkSession = useCallback(async () => {
     setError(null);
@@ -67,8 +69,34 @@ export default function Home() {
         </div>
       )}
       {email === undefined && !error && <div className="empty">Загрузка…</div>}
-      {email === null && <AuthForm onDone={setEmail} />}
-      {email && <Tracker key={email} onSessionLost={() => setEmail(null)} />}
+      {email === null && (
+        <>
+          {deleted && (
+            <div className="card" role="status">
+              Аккаунт и все записи удалены.
+            </div>
+          )}
+          <AuthForm
+            onDone={(newEmail) => {
+              setDeleted(false);
+              setEmail(newEmail);
+            }}
+          />
+        </>
+      )}
+      {email && (
+        <>
+          <Tracker key={email} onSessionLost={() => setEmail(null)} />
+          <DeleteAccount
+            email={email}
+            onSessionLost={() => setEmail(null)}
+            onDeleted={() => {
+              setDeleted(true);
+              setEmail(null);
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

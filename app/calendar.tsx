@@ -8,7 +8,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 type Props = {
   today: string; // YYYY-MM-DD
-  selected: string | null;
+  selected: string;
   kcalByDay: Record<string, number>;
   onSelect: (day: string) => void;
   onMonthChange: (month: string) => void; // YYYY-MM
@@ -19,7 +19,7 @@ export default function Calendar({ today, selected, kcalByDay, onSelect, onMonth
   const [month, setMonth] = useState(today.slice(0, 7)); // YYYY-MM
   // День могли выбрать и вне календаря — показываем его месяц.
   useEffect(() => {
-    if (selected) setMonth(selected.slice(0, 7));
+    setMonth(selected.slice(0, 7));
   }, [selected]);
 
   const [year, monthNumber] = month.split('-').map(Number);
