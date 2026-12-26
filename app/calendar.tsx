@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
@@ -11,11 +11,17 @@ type Props = {
   selected: string | null;
   kcalByDay: Record<string, number>;
   onSelect: (day: string) => void;
+  onMonthChange: (month: string) => void; // YYYY-MM
 };
 
 // Месячная сетка: под числом — калории за день, если есть записи.
-export default function Calendar({ today, selected, kcalByDay, onSelect }: Props) {
+export default function Calendar({ today, selected, kcalByDay, onSelect, onMonthChange }: Props) {
   const [month, setMonth] = useState(today.slice(0, 7)); // YYYY-MM
+  // День могли выбрать и вне календаря — показываем его месяц.
+  useEffect(() => {
+    if (selected) setMonth(selected.slice(0, 7));
+  }, [selected]);
+
   const [year, monthNumber] = month.split('-').map(Number);
 
   const daysInMonth = new Date(year, monthNumber, 0).getDate();
@@ -28,7 +34,9 @@ export default function Calendar({ today, selected, kcalByDay, onSelect }: Props
 
   function shiftMonth(delta: number) {
     const d = new Date(year, monthNumber - 1 + delta, 1);
-    setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`);
+    const next = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+    setMonth(next);
+    onMonthChange(next);
   }
 
   return (

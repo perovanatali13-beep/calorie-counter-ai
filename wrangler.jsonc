@@ -12,6 +12,13 @@
 	"ai": {
 		"binding": "AI"
 	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "calorie-counter",
+			"database_id": "60506719-2b81-4d5b-a498-6c794cd5a92e"
+		}
+	],
 	"observability": {
 		"enabled": true
 	}

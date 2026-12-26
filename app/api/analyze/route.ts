@@ -1,12 +1,10 @@
-import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { z } from 'zod/v4';
+import { analysisSchema } from '@/lib/analysis';
+import { requireUser } from '@/lib/auth';
+import { getEnv, rateLimit, readBody, route, UserError } from '@/lib/server';
 
 // Модель Workers AI с поддержкой изображений. Ключ не нужен: доступ даёт привязка AI.
 const MODEL = '@cf/google/gemma-4-26b-a4b-it';
-
-type AiBinding = {
-  run(model: string, input: unknown): Promise<unknown>;
-};
 
 const SYSTEM_PROMPT =
   'Ты — нутрициолог-ассистент. По фото и/или текстовому описанию блюда оцениваешь его калорийность и БЖУ. ' +
@@ -30,25 +28,10 @@ const SYSTEM_PROMPT =
   }) +
   '. confidence — low, medium или high.';
 
-const amount = (max: number) => z.number().min(0).max(max).transform(Math.round);
-
-// Схема ответа модели. При изменении правь и пример в SYSTEM_PROMPT.
-const analysisSchema = z.object({
-  dishName: z.string(),
-  items: z
-    .array(
-      z.object({
-        name: z.string(),
-        portion: z.string(),
-        calories: amount(5000), // ккал
-      })
-    )
-    .min(1),
-  totalProtein: amount(1000), // граммы на всю порцию
-  totalFat: amount(1000),
-  totalCarbs: amount(1000),
-  confidence: z.enum(['low', 'medium', 'high']),
-  notes: z.string(),
+const requestSchema = z.object({
+  // Только встроенные изображения: сервер не должен ходить по чужим ссылкам.
+  image: z.string().startsWith('data:image/').nullish(),
+  description: z.string().max(2000).optional(),
 });
 
 type UserContent = Array<
@@ -56,29 +39,8 @@ type UserContent = Array<
   | { type: 'image_url'; image_url: { url: string } }
 >;
 
-// Ошибка с текстом, который можно показать пользователю.
-class UserError extends Error {
-  constructor(
-    message: string,
-    readonly status: number
-  ) {
-    super(message);
-  }
-}
-
-function getAi(): AiBinding {
-  let ai: AiBinding | undefined;
-  try {
-    ai = (getCloudflareContext().env as { AI?: AiBinding }).AI;
-  } catch {
-    // вне Cloudflare (next dev) контекста нет
-  }
-  if (!ai) throw new UserError('Анализ доступен только на Cloudflare.', 503);
-  return ai;
-}
-
-async function analyzeDish(ai: AiBinding, userContent: UserContent) {
-  const result = (await ai.run(MODEL, {
+async function analyzeDish(userContent: UserContent) {
+  const result = (await getEnv().AI.run(MODEL, {
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },
       { role: 'user', content: userContent },
@@ -104,63 +66,41 @@ function isPlausible(a: Awaited<ReturnType<typeof analyzeDish>>): boolean {
   return high - low < 50 || high <= low * 2;
 }
 
-export async function POST(req: Request) {
+export const POST = route('analyze', async (req) => {
+  const user = await requireUser();
+  const { image, description } = await readBody(req, requestSchema, 2_000_000);
+  const text = description?.trim();
+  if (!image && !text) {
+    throw new UserError('Нужно фото блюда или его текстовое описание.', 400);
+  }
+  // Бесплатный лимит Workers AI общий на всех, поэтому ограничиваем каждого.
+  await rateLimit(`analyze:${user.id}`, 30, 86_400, 'Лимит — 30 анализов в день. Попробуйте завтра.');
+
+  const userContent: UserContent = [
+    {
+      type: 'text',
+      text: text
+        ? `Оцени калорийность блюда. Текстовое описание от пользователя: "${text}". Учитывай это описание как уточнение состава и размера порции.`
+        : 'Оцени калорийность блюда на фото.',
+    },
+  ];
+  if (image) userContent.push({ type: 'image_url', image_url: { url: image } });
+
   try {
-    const { image, description } = (await req.json()) as {
-      image?: string;
-      description?: string;
-    };
-
-    if (!image && !description) {
-      return Response.json(
-        { error: 'Нужно фото блюда или его текстовое описание.' },
-        { status: 400 }
-      );
-    }
-
-    // Только встроенные изображения: сервер не должен ходить по чужим ссылкам.
-    if (image && !image.startsWith('data:image/')) {
-      return Response.json({ error: 'Неверный формат фото.' }, { status: 400 });
-    }
-
-    const userContent: UserContent = [];
-
-    const promptText = description?.trim()
-      ? `Оцени калорийность блюда. Текстовое описание от пользователя: "${description.trim()}". Учитывай это описание как уточнение состава и размера порции.`
-      : 'Оцени калорийность блюда на фото.';
-
-    userContent.push({ type: 'text', text: promptText });
-
-    if (image) {
-      userContent.push({ type: 'image_url', image_url: { url: image } });
-    }
-
-    const ai = getAi();
-    let analysis = await analyzeDish(ai, userContent).catch((err) => {
+    let analysis = await analyzeDish(userContent).catch((err) => {
       // Повтор помогает только при испорченном ответе модели, не при сбое сервиса.
       if (err instanceof SyntaxError || err instanceof z.ZodError) return null;
       throw err;
     });
     if (!analysis || !isPlausible(analysis)) {
-      analysis = await analyzeDish(ai, userContent);
+      analysis = await analyzeDish(userContent);
     }
     return Response.json(analysis);
   } catch (err) {
-    // Только тип: сама ошибка может содержать фото и описание пользователя.
-    console.error('analyze error', err instanceof Error ? err.name : 'unknown');
-    if (err instanceof UserError) {
-      return Response.json({ error: err.message }, { status: err.status });
-    }
     // Код 4006 — исчерпан дневной лимит Workers AI.
     if (err instanceof Error && /4006|neurons/i.test(err.message)) {
-      return Response.json(
-        { error: 'Дневной лимит анализов исчерпан. Попробуйте завтра.' },
-        { status: 429 }
-      );
+      throw new UserError('Дневной лимит анализов исчерпан. Попробуйте завтра.', 429);
     }
-    return Response.json(
-      { error: 'Не удалось проанализировать блюдо. Попробуйте ещё раз.' },
-      { status: 500 }
-    );
+    throw err;
   }
-}
+});
