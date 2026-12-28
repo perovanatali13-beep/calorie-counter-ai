@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
+import UpdateNotice from './update-notice';
 import './globals.css';
+
+// Без кеширования страницы: иначе после публикации люди видят старую версию.
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Счётчик калорий · ИИ-агент',
@@ -14,7 +18,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ru">
-      <body>{children}</body>
+      <body>
+        <UpdateNotice />
+        {children}
+      </body>
     </html>
   );
 }

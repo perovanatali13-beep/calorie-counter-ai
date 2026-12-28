@@ -516,3 +516,21 @@ textarea {
 .meal-editor .error {
   margin-top: 0;
 }
+
+.update-notice {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  background: var(--card);
+  border-bottom: 1px solid var(--accent);
+}
+
+.update-notice .btn {
+  padding: 8px 12px;
+}
