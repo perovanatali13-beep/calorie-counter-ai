@@ -23,6 +23,14 @@ export const analysisSchema = z.object({
 export const storedAnalysisSchema = analysisSchema.extend({
   items: z.array(itemSchema).max(100),
   totalCalories: amount(100_000),
+  edited: z.boolean().optional(), // числа исправлены вручную
+});
+
+// Поля записи, которые можно менять.
+export const mealFieldsSchema = z.object({
+  time: z.iso.datetime(),
+  description: z.string().max(2000),
+  analysis: storedAnalysisSchema,
 });
 
 export type Analysis = z.infer<typeof storedAnalysisSchema>;

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Analysis } from '@/lib/analysis';
 import Calendar from './calendar';
+import MealEditor, { type MealFields } from './meal-editor';
 
 type Meal = {
   id: string;
@@ -78,7 +79,32 @@ const confidenceLabel: Record<Analysis['confidence'], string> = {
   high: 'высокая точность',
 };
 
-function MealCard({ meal, onRemove }: { meal: Meal; onRemove: () => void }) {
+type MealCardProps = {
+  meal: Meal;
+  today: string;
+  onRemove: () => void;
+  onSave: (fields: MealFields) => Promise<void>;
+  onRecalculate: (description: string) => Promise<Analysis>;
+};
+
+function MealCard({ meal, today, onRemove, onSave, onRecalculate }: MealCardProps) {
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    return (
+      <div className="meal">
+        <MealEditor
+          meal={meal}
+          today={today}
+          onSave={async (fields) => {
+            await onSave(fields);
+            setEditing(false);
+          }}
+          onRecalculate={onRecalculate}
+          onCancel={() => setEditing(false)}
+        />
+      </div>
+    );
+  }
   return (
     <div className="meal">
       {meal.hasImage && (
@@ -94,7 +120,9 @@ function MealCard({ meal, onRemove }: { meal: Meal; onRemove: () => void }) {
           <strong>
             {meal.analysis.dishName}
             <span className="badge">
-              {confidenceLabel[meal.analysis.confidence]}
+              {meal.analysis.edited
+                ? 'исправлено вручную'
+                : confidenceLabel[meal.analysis.confidence]}
             </span>
           </strong>
           <span className="kcal">
@@ -112,6 +140,9 @@ function MealCard({ meal, onRemove }: { meal: Meal; onRemove: () => void }) {
           {meal.analysis.notes ? ` · ${meal.analysis.notes}` : ''}
         </div>
         <div className="row-actions">
+          <button className="btn small" onClick={() => setEditing(true)}>
+            Изменить
+          </button>
           <button
             className="btn danger"
             onClick={onRemove}
@@ -323,6 +354,34 @@ export default function Tracker({ onSessionLost }: { onSessionLost: () => void }
     }
   }
 
+  // Ошибки правки показывает сама форма, здесь — только потеря сессии.
+  async function editorApi<T>(url: string, method: string, body: unknown): Promise<T> {
+    try {
+      return await api<T>(url, method, body);
+    } catch (e) {
+      if (e instanceof SessionLostError) onSessionLost();
+      throw e;
+    }
+  }
+
+  async function updateMeal(meal: Meal, fields: MealFields) {
+    await editorApi(`/api/meals/${meal.id}`, 'PUT', fields);
+    setMeals((prev) => prev.map((m) => (m.id === meal.id ? { ...m, ...fields } : m)));
+    // Блюдо перенесли на другой день — открываем его; месяц мог быть не загружен.
+    const newDay = dateKeyOf(fields.time);
+    if (newDay !== dateKeyOf(meal.time)) {
+      selectDay(newDay);
+      loadMonth(newDay.slice(0, 7));
+    }
+  }
+
+  async function recalculate(meal: Meal, text: string): Promise<Analysis> {
+    const photo = meal.hasImage
+      ? await resizeImage(`/api/meals/${meal.id}/image`).catch(() => undefined)
+      : undefined;
+    return editorApi<Analysis>('/api/analyze', 'POST', { image: photo, description: text });
+  }
+
   // Переносит записи по одной. Из браузера убирает только уже сохранённые в аккаунте.
   async function importOldMeals() {
     setImporting(true);
@@ -455,7 +514,14 @@ export default function Tracker({ onSessionLost }: { onSessionLost: () => void }
               </div>
             ) : (
               dayMeals.map((m) => (
-                <MealCard key={m.id} meal={m} onRemove={() => removeMeal(m.id)} />
+                <MealCard
+                  key={m.id}
+                  meal={m}
+                  today={today}
+                  onRemove={() => removeMeal(m.id)}
+                  onSave={(fields) => updateMeal(m, fields)}
+                  onRecalculate={(text) => recalculate(m, text)}
+                />
               ))
             )}
           </div>

@@ -1,15 +1,12 @@
 import { z } from 'zod/v4';
-import { storedAnalysisSchema } from '@/lib/analysis';
+import { mealFieldsSchema } from '@/lib/analysis';
 import { requireUser } from '@/lib/auth';
 import { getEnv, rateLimit, readBody, route, UserError } from '@/lib/server';
 
 const isoTime = z.iso.datetime();
 
-const mealSchema = z.object({
+const mealSchema = mealFieldsSchema.extend({
   id: z.uuid(),
-  time: isoTime,
-  description: z.string().max(2000),
-  analysis: storedAnalysisSchema,
   image: z.string().max(150_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).optional(),
 });
 

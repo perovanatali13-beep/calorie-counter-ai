@@ -78,6 +78,7 @@ body {
 }
 
 textarea,
+.meal-editor input,
 .auth input {
   font: inherit;
   color: var(--text);
@@ -465,4 +466,53 @@ textarea {
   margin-top: 16px;
   padding-top: 16px;
   border-top: 1px solid var(--border);
+}
+
+.btn.small {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.meal-editor {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.meal-editor label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.meal-editor input {
+  width: 100%;
+  min-width: 0;
+  color-scheme: light dark;
+}
+
+.meal-editor input,
+.meal-editor textarea {
+  font-size: 16px;
+}
+
+.meal-editor .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+}
+
+.meal-editor .hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.meal-editor .row-actions,
+.meal-editor .error {
+  margin-top: 0;
 }
